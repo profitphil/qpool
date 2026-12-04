@@ -77,6 +77,10 @@ export const F_GET_IPO_TARGET = 8
 export const F_GET_IPO_BIDS = 9
 export const F_GET_NAME_REGISTRY = 10
 export const F_GET_POOL_OFFERS = 11
+// Re-scans the real 676-slot book right now (same computation RebidIpo/
+// SettleHolding use internally), not GetIpoBids' last-reconciled snapshot --
+// a pure query, no tx/fee. live=0 once the window has closed.
+export const F_GET_IPO_LIVE_STANDING = 12
 
 // ---- QX ----
 export const QX_P_ISSUE_ASSET = 1

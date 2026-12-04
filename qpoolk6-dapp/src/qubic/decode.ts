@@ -5,13 +5,13 @@ import { querySmartContract } from './rpc'
 import { ru32, ru64, ri64, rid, u64ToName } from './codec'
 import {
   QPOOLK6, F_GET_POOL, F_GET_MEMBER, F_GET_HOLDING, F_GET_POSITION, F_GET_PROPOSAL,
-  F_GET_STATS, F_GET_SOURCE, F_GET_IPO_TARGET, F_GET_IPO_BIDS, F_GET_POOL_OFFERS,
+  F_GET_STATS, F_GET_SOURCE, F_GET_IPO_TARGET, F_GET_IPO_BIDS, F_GET_POOL_OFFERS, F_GET_IPO_LIVE_STANDING,
   MAX_OFFERS_PER_POOL, QX, QX_F_ASSET_ASK_ORDERS, QX_F_ASSET_BID_ORDERS,
   QX_F_ENTITY_ASK_ORDERS, QX_F_ENTITY_BID_ORDERS,
 } from './config'
 import {
   payGetPool, payGetMember, payGetHolding, payGetPosition, payGetProposal,
-  payGetSource, payGetIpoTarget, payGetIpoBids, payGetPoolOffers,
+  payGetSource, payGetIpoTarget, payGetIpoBids, payGetPoolOffers, payGetIpoLiveStanding,
   payQxAssetOrders, payQxEntityOrders,
 } from './encode'
 
@@ -243,6 +243,22 @@ export async function getIpoBids(holdingId: number): Promise<IpoBids> {
     atRisk: ru64(raw, 48), refundPot: ru64(raw, 56), count,
     prices: prices.slice(0, count), seatsAt: seatsAt.slice(0, count),
   }
+}
+
+export interface IpoLiveStanding {
+  found: number
+  live: number
+  seats: bigint
+  value: bigint
+}
+// Re-scans the real 676-slot book right now (same computation RebidIpo/
+// SettleHolding use internally) -- unlike getIpoBids' seats/atRisk, this
+// can't go stale the instant a later, higher bid displaces this holding's
+// slots. live=0 once the window has closed; seats/value then fall back to
+// the holding's last-reconciled numbers (same as getIpoBids would show).
+export async function getIpoLiveStanding(holdingId: number): Promise<IpoLiveStanding> {
+  const raw = await querySmartContract(QPOOLK6, F_GET_IPO_LIVE_STANDING, payGetIpoLiveStanding(holdingId))
+  return { found: ru32(raw, 0), live: ru32(raw, 4), seats: ru64(raw, 8), value: ru64(raw, 16) }
 }
 
 export interface PoolOffer {

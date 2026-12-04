@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Holding } from '../qubic/decode'
-import { getIpoTarget } from '../qubic/decode'
+import type { Holding, IpoLiveStanding } from '../qubic/decode'
+import { getIpoTarget, getIpoLiveStanding } from '../qubic/decode'
 import { getTick } from '../qubic/rpc'
 import { useWallet } from '../context/WalletContext'
 import { submitProcedureCall } from '../qubic/transaction'
@@ -23,16 +23,26 @@ export function RebidIpoForm({
   // that it refuses with WINDOW_OPEN/IPO_NO_SNAPSHOT every time -- showing the
   // button during live bidding just invites a guaranteed-to-fail click.
   const [settleReady, setSettleReady] = useState(false)
+  // ipoMaxPrice/ipoAvailable/ipoAtRisk above (and pendingShares on HoldingRow)
+  // are snapshots from this holding's OWN last bid/rebid -- they go stale the
+  // instant someone else's later, higher bid displaces these seats in the
+  // shared 676-slot book, with nothing to visibly flag it. GetIpoLiveStanding
+  // re-scans the real book on every poll (a free query, no tx) so an outbid
+  // shows up here immediately instead of needing a RebidIpo just to find out.
+  const [live, setLive] = useState<IpoLiveStanding | null>(null)
 
   useEffect(() => {
     let cancelled = false
     async function poll() {
       try {
-        const [tgt, t] = await Promise.all([getIpoTarget(Number(holding.ipoContractIndex)), getTick()])
+        const [tgt, t, ls] = await Promise.all([
+          getIpoTarget(Number(holding.ipoContractIndex)), getTick(), getIpoLiveStanding(holdingId),
+        ])
         if (cancelled) return
         setSettleReady(tgt.found === 1 && tgt.snapshotEpoch > 0n && BigInt(t.epoch) > tgt.snapshotEpoch)
+        setLive(ls.found === 1 ? ls : null)
       } catch {
-        // leave settleReady as-is; a transient RPC hiccup shouldn't flip the button
+        // leave settleReady/live as-is; a transient RPC hiccup shouldn't flip the display
       }
     }
     void poll()
@@ -41,7 +51,7 @@ export function RebidIpoForm({
       cancelled = true
       clearInterval(id)
     }
-  }, [holding.ipoContractIndex])
+  }, [holding.ipoContractIndex, holdingId])
 
   if (!wallet) return null
 
@@ -73,9 +83,19 @@ export function RebidIpoForm({
     })
   }
 
+  const outbid = live !== null && live.live === 1 && live.seats < holding.pendingShares
   return (
     <div className="space-y-1 border-t border-border pt-1 mt-1">
       <div className="text-xs font-semibold">IPO holding</div>
+      {live !== null && (
+        <div className={`text-[11px] ${outbid ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
+          {live.live === 1
+            ? outbid
+              ? `Outbid: you actually hold ${live.seats} seats right now (${live.value} QU at risk), not the ${holding.pendingShares} shown above -- someone else's higher bid has displaced the rest. Update bid to resync.`
+              : `Live check: ${live.seats} seats currently held (${live.value} QU at risk) -- matches what's shown above.`
+            : 'Bidding window closed -- live re-check unavailable, numbers above are final or awaiting settlement.'}
+        </div>
+      )}
       <div className="flex gap-2 flex-wrap items-end">
         <Field label="New price">
           <AmountInput value={price} onChange={setPrice} className="w-24" />

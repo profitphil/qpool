@@ -138,6 +138,9 @@ export function payGetIpoTarget(ipoContractIndex: number, price: bigint | number
 export function payGetIpoBids(holdingId: number): Uint8Array {
   return u64(holdingId)
 }
+export function payGetIpoLiveStanding(holdingId: number): Uint8Array {
+  return u64(holdingId)
+}
 
 // ---- QX ----
 export function payQxIssueAsset(assetName: bigint, shares: bigint | number, unit = 0, decimals = 0): Uint8Array {
